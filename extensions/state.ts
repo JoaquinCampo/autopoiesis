@@ -105,3 +105,38 @@ export function listPendingProposals(root: string): Proposal[] {
     .filter(f => f.endsWith(".proposal.json"))
     .map(f => JSON.parse(readFileSync(join(dir, f), "utf8")) as Proposal);
 }
+
+import type { ApprovedManifest, ApprovedEntry, ProjectsIndex } from "./types.ts";
+
+export function readManifest(root: string): ApprovedManifest {
+  const path = join(root, "approved", "manifest.json");
+  if (!existsSync(path)) return { tools: [], extensions: [] };
+  return JSON.parse(readFileSync(path, "utf8")) as ApprovedManifest;
+}
+
+export function appendApproved(
+  root: string,
+  kind: "tool" | "extension",
+  entry: ApprovedEntry,
+): void {
+  const m = readManifest(root);
+  const list = kind === "tool" ? m.tools : m.extensions;
+  if (list.find(e => e.id === entry.id)) return;
+  list.push(entry);
+  atomicWrite(join(root, "approved", "manifest.json"), JSON.stringify(m, null, 2));
+}
+
+export function readProjectsIndex(path: string): ProjectsIndex {
+  if (!existsSync(path)) return {};
+  return JSON.parse(readFileSync(path, "utf8")) as ProjectsIndex;
+}
+
+export function upsertProjectIndex(
+  path: string,
+  projectPath: string,
+  data: { last_seen_iso: string; approved_tool_names: string[] },
+): void {
+  const idx = readProjectsIndex(path);
+  idx[projectPath] = data;
+  atomicWrite(path, JSON.stringify(idx, null, 2));
+}

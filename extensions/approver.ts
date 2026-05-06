@@ -1,8 +1,11 @@
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { listPendingProposals, promoteApproved, archiveRejected, readManifest } from "./state.ts";
+import { listPendingProposals, promoteApproved, archiveRejected, readManifest, readCandidates } from "./state.ts";
 import { PATHS } from "./config.ts";
 import { isSelfModification } from "./guard.ts";
 import { maybeAutoPromote } from "./auto-promote.ts";
+import { readAuditLog } from "./observability.ts";
+import { existsSync, renameSync, mkdirSync, readdirSync } from "fs";
+import { join } from "path";
 import type { Proposal } from "./types.ts";
 
 function pendingForCwd(cwd: string): Proposal[] {
@@ -37,9 +40,17 @@ export function registerApproverCommands(pi: ExtensionAPI): void {
       if (sub === "review" || sub === "") {
         return runReview(pi, ctx);
       }
-      if (sub === "status") return ctx.ui.notify("status: implemented in Task 21", "info");
-      if (sub === "log") return ctx.ui.notify("log: implemented in Task 21", "info");
-      if (sub === "quarantine") return ctx.ui.notify("quarantine: implemented in Task 21", "info");
+      if (sub === "status") return runStatus(ctx);
+      if (sub === "log") {
+        const tailArg = (args ?? "").split(/\s+/)[1];
+        const n = tailArg && /^\d+$/.test(tailArg) ? parseInt(tailArg, 10) : 20;
+        return runLog(ctx, n);
+      }
+      if (sub === "quarantine") {
+        const name = (args ?? "").split(/\s+/).slice(1).join(" ").trim();
+        if (!name) { ctx.ui.notify("Usage: /autopoiesis quarantine <name>", "warning"); return; }
+        return runQuarantine(ctx, name);
+      }
       ctx.ui.notify(`unknown subcommand: ${sub}`, "warning");
     },
   });
@@ -93,4 +104,42 @@ async function runReview(pi: ExtensionAPI, ctx: any): Promise<void> {
       ctx.ui.notify(`Deferred: ${proposal.name}`, "info");
     }
   }
+}
+
+function runStatus(ctx: any): void {
+  const projectPending = listPendingProposals(PATHS.projectRoot(ctx.cwd));
+  const globalPending = listPendingProposals(PATHS.globalRoot());
+  const projCands = readCandidates(join(PATHS.projectRoot(ctx.cwd), "candidates.jsonl")).length;
+  const globCands = readCandidates(join(PATHS.globalRoot(), "candidates.jsonl")).length;
+  const recent = readAuditLog().slice(-5);
+  const lines = [
+    `Pending project: ${projectPending.length}`,
+    `Pending global:  ${globalPending.length}`,
+    `Candidates project: ${projCands}`,
+    `Candidates global:  ${globCands}`,
+    `Recent log:`,
+    ...recent.map(e => `  ${e.timestamp}  ${JSON.stringify(e)}`),
+  ].join("\n");
+  ctx.ui.notify(lines, "info");
+}
+
+function runLog(ctx: any, n: number): void {
+  const tail = readAuditLog().slice(-n);
+  ctx.ui.notify(tail.map(e => JSON.stringify(e)).join("\n") || "(empty)", "info");
+}
+
+function runQuarantine(ctx: any, name: string): void {
+  for (const dir of [PATHS.projectExtensions(ctx.cwd), PATHS.globalExtensions()]) {
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir)) {
+      if (f === `${name}.ts`) {
+        const quarantineDir = join(dir, ".quarantine");
+        mkdirSync(quarantineDir, { recursive: true });
+        renameSync(join(dir, f), join(quarantineDir, f));
+        ctx.ui.notify(`Quarantined ${f} in ${dir}`, "success");
+        return;
+      }
+    }
+  }
+  ctx.ui.notify(`Not found: ${name}`, "warning");
 }

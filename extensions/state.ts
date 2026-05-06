@@ -140,3 +140,17 @@ export function upsertProjectIndex(
   idx[projectPath] = data;
   atomicWrite(path, JSON.stringify(idx, null, 2));
 }
+
+export function promoteApproved(proposal: Proposal, targetDir: string, root: string): void {
+  mkdirSync(targetDir, { recursive: true });
+  const filename = `${proposal.name}.ts`;
+  const targetPath = join(targetDir, filename);
+  atomicWrite(targetPath, proposal.code);
+  appendApproved(root, proposal.kind, {
+    name: proposal.name,
+    id: proposal.id,
+    approved_at: new Date().toISOString(),
+    source_candidate_id: proposal.candidate.id,
+  });
+  archiveApproved(root, proposal.id);
+}

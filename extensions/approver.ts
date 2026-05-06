@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { listPendingProposals } from "./state.ts";
+import { listPendingProposals, promoteApproved, archiveRejected } from "./state.ts";
 import { PATHS } from "./config.ts";
+import { isSelfModification } from "./guard.ts";
 import type { Proposal } from "./types.ts";
 
 function pendingForCwd(cwd: string): Proposal[] {
@@ -25,4 +26,64 @@ export function registerApproverWidget(pi: ExtensionAPI): void {
       invalidate() {},
     }));
   });
+}
+
+export function registerApproverCommands(pi: ExtensionAPI): void {
+  pi.registerCommand("autopoiesis", {
+    description: "Review pending autopoiesis proposals",
+    handler: async (args: string, ctx: any) => {
+      const sub = (args ?? "").trim().split(/\s+/)[0] ?? "";
+      if (sub === "review" || sub === "") {
+        return runReview(pi, ctx);
+      }
+      if (sub === "status") return ctx.ui.notify("status: implemented in Task 21", "info");
+      if (sub === "log") return ctx.ui.notify("log: implemented in Task 21", "info");
+      if (sub === "quarantine") return ctx.ui.notify("quarantine: implemented in Task 21", "info");
+      ctx.ui.notify(`unknown subcommand: ${sub}`, "warning");
+    },
+  });
+}
+
+async function runReview(pi: ExtensionAPI, ctx: any): Promise<void> {
+  const pending = pendingForCwd(ctx.cwd);
+  if (pending.length === 0) {
+    ctx.ui.notify("No pending proposals.", "info");
+    return;
+  }
+
+  for (const proposal of pending) {
+    const summary = `${proposal.name} (${proposal.kind}, ${proposal.scope}) - ${proposal.candidate.summary}`;
+    const body =
+      `Pattern: ${proposal.candidate.summary}\n` +
+      `Rationale: ${proposal.rationale}\n` +
+      `Advisor: ${proposal.advisor_verdict?.verdict ?? "pending"}\n\n` +
+      `--- code (${proposal.code.split("\n").length} lines) ---\n` +
+      proposal.code.slice(0, 4000) +
+      (proposal.code.length > 4000 ? "\n... [truncated]" : "");
+
+    const choice = await ctx.ui.input(
+      `${summary}\n\n${body}\n\nAction: [a]pprove / [r]eject / [d]efer`,
+      "a/r/d",
+    );
+    const c = (choice ?? "d").trim().toLowerCase()[0];
+
+    const root = proposal.scope === "global" ? PATHS.globalRoot() : PATHS.projectRoot(ctx.cwd);
+
+    if (c === "a") {
+      if (isSelfModification(proposal.name)) {
+        ctx.ui.notify(`Refusing to approve self-modification: ${proposal.name}`, "error");
+        archiveRejected(root, proposal.id, "self-modification", "blocked at approve time");
+        continue;
+      }
+      const targetDir = proposal.scope === "global" ? PATHS.globalExtensions() : PATHS.projectExtensions(ctx.cwd);
+      promoteApproved(proposal, targetDir, root);
+      ctx.ui.notify(`Approved: ${proposal.name}`, "success");
+    } else if (c === "r") {
+      const reason = await ctx.ui.input("Reason for rejection (optional)", "");
+      archiveRejected(root, proposal.id, "user", reason ?? "");
+      ctx.ui.notify(`Rejected: ${proposal.name}`, "info");
+    } else {
+      ctx.ui.notify(`Deferred: ${proposal.name}`, "info");
+    }
+  }
 }

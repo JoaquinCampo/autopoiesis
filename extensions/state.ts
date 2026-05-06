@@ -42,3 +42,66 @@ export function compactCandidates(path: string): void {
   const kept = readCandidates(path).filter(c => c.status === "weak");
   atomicWrite(path, kept.map(c => JSON.stringify(c)).join("\n") + (kept.length ? "\n" : ""));
 }
+
+import { rmSync as fsRm } from "fs";
+import { readdirSync } from "fs";
+import { join } from "path";
+import type { Proposal, AdvisorVerdict } from "./types.ts";
+
+const proposalsDir = (root: string) => join(root, "proposals");
+const rejectedDir = (root: string, reason: string) => join(root, "rejected", reason);
+const approvedDir = (root: string) => join(root, "approved");
+
+export function writeDraft(root: string, proposal: Proposal): void {
+  atomicWrite(
+    join(proposalsDir(root), `${proposal.id}.draft.json`),
+    JSON.stringify(proposal, null, 2),
+  );
+}
+
+export function loadProposal(root: string, id: string): Proposal | null {
+  const path = join(proposalsDir(root), `${id}.proposal.json`);
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf8")) as Proposal;
+}
+
+export function promoteDraftToProposal(root: string, id: string, verdict: AdvisorVerdict): void {
+  const draftPath = join(proposalsDir(root), `${id}.draft.json`);
+  const proposalPath = join(proposalsDir(root), `${id}.proposal.json`);
+  const draft = JSON.parse(readFileSync(draftPath, "utf8")) as Proposal;
+  draft.advisor_verdict = verdict;
+  atomicWrite(proposalPath, JSON.stringify(draft, null, 2));
+  fsRm(draftPath);
+}
+
+export function archiveRejected(
+  root: string,
+  id: string,
+  reason: "syntax" | "advisor" | "user" | "self-modification",
+  detail: string,
+): void {
+  const draftPath = join(proposalsDir(root), `${id}.draft.json`);
+  const proposalPath = join(proposalsDir(root), `${id}.proposal.json`);
+  const sourcePath = existsSync(draftPath) ? draftPath : proposalPath;
+  if (!existsSync(sourcePath)) return;
+  const data = JSON.parse(readFileSync(sourcePath, "utf8"));
+  data.rejected_reason = detail;
+  atomicWrite(join(rejectedDir(root, reason), `${id}.json`), JSON.stringify(data, null, 2));
+  fsRm(sourcePath);
+}
+
+export function archiveApproved(root: string, id: string): void {
+  const proposalPath = join(proposalsDir(root), `${id}.proposal.json`);
+  if (!existsSync(proposalPath)) return;
+  const data = readFileSync(proposalPath, "utf8");
+  atomicWrite(join(approvedDir(root), `${id}.json`), data);
+  fsRm(proposalPath);
+}
+
+export function listPendingProposals(root: string): Proposal[] {
+  const dir = proposalsDir(root);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter(f => f.endsWith(".proposal.json"))
+    .map(f => JSON.parse(readFileSync(join(dir, f), "utf8")) as Proposal);
+}

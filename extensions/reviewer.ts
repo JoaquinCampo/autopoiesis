@@ -32,21 +32,60 @@ export function routeVerdict(root: string, id: string, verdict: AdvisorVerdict):
   }
 }
 
-export async function runReviewer(proposal: Proposal): Promise<AdvisorVerdict | null> {
+export type AdvisorError = {
+  kind: "spawn_error" | "timeout" | "non_zero_exit" | "parse_error";
+  exitCode?: number | null;
+  stderr?: string;
+  stdoutSnippet?: string;
+  message?: string;
+};
+
+export type AdvisorRun = {
+  verdict: AdvisorVerdict | null;
+  prompt: string;
+  rawStdout: string;
+  rawStderr: string;
+  durationMs: number;
+  error?: AdvisorError;
+};
+
+export async function runReviewer(proposal: Proposal): Promise<AdvisorRun> {
   const tmpl = readFileSync(PROMPT_PATH, "utf8");
   const body = `${tmpl}\n\n<CODE>\n${proposal.code}\n</CODE>\n\n<RATIONALE>\n${proposal.rationale}\n</RATIONALE>\n\n<EVIDENCE>\n${JSON.stringify(proposal.candidate.evidence, null, 2)}\n</EVIDENCE>\n\nReturn JSON only.`;
   return new Promise(resolve => {
-    const proc = spawn("pi", ["-p", "--no-extensions", "--no-tools", body], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const start = Date.now();
     let out = "";
+    let err = "";
+    let timedOut = false;
+
+    const finish = (verdict: AdvisorVerdict | null, error?: AdvisorError): void => {
+      resolve({ verdict, prompt: body, rawStdout: out, rawStderr: err, durationMs: Date.now() - start, error });
+    };
+
+    let proc;
+    try {
+      proc = spawn("pi", ["-p", "--no-extensions", "--no-tools", body], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      finish(null, { kind: "spawn_error", message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+
     proc.stdout!.setEncoding("utf8");
     proc.stdout!.on("data", c => { out += c; });
-    const timer = setTimeout(() => proc.kill("SIGTERM"), CONFIG.reviewerTimeoutMs);
-    proc.on("close", () => {
+    proc.stderr!.setEncoding("utf8");
+    proc.stderr!.on("data", c => { err += c; });
+
+    const timer = setTimeout(() => { timedOut = true; proc.kill("SIGTERM"); }, CONFIG.reviewerTimeoutMs);
+    proc.on("close", code => {
       clearTimeout(timer);
-      resolve(parseAdvisorOutput(out));
+      if (timedOut) { finish(null, { kind: "timeout", exitCode: code, stderr: err.slice(-2000), stdoutSnippet: out.slice(0, 500) }); return; }
+      if (code !== 0) { finish(null, { kind: "non_zero_exit", exitCode: code, stderr: err.slice(-2000), stdoutSnippet: out.slice(0, 500) }); return; }
+      const parsed = parseAdvisorOutput(out);
+      if (parsed === null) { finish(null, { kind: "parse_error", stdoutSnippet: out.slice(0, 1000) }); return; }
+      finish(parsed);
     });
-    proc.on("error", () => { clearTimeout(timer); resolve(null); });
+    proc.on("error", e => { clearTimeout(timer); finish(null, { kind: "spawn_error", message: e.message }); });
   });
 }

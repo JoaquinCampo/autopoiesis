@@ -7,7 +7,7 @@ async function main(): Promise<void> {
   const transcript = readFileSync(fixturePath, "utf8");
 
   console.log("Running synthesizer on simple-pattern fixture...");
-  const out = await runSynthesizer({
+  const run = await runSynthesizer({
     transcript,
     candidates: [],
     approved: { tools: [], extensions: [] },
@@ -15,11 +15,14 @@ async function main(): Promise<void> {
     installedPackages: ["pi-subagents", "pi-lens"],
   });
 
-  if (!out) {
-    console.error("Synthesizer returned null. Check that `pi` is on PATH and a model is configured.");
+  if (!run.output) {
+    console.error(`Synthesizer failed (${run.error?.kind ?? "unknown"}, ${run.durationMs}ms).`);
+    if (run.error?.stderr) console.error("--- stderr ---\n" + run.error.stderr);
+    if (run.error?.stdoutSnippet) console.error("--- stdout snippet ---\n" + run.error.stdoutSnippet);
     process.exit(1);
   }
-  console.log(JSON.stringify(out, null, 2));
+  console.log(`OK (${run.durationMs}ms, prompt ${run.prompt.length} chars)`);
+  console.log(JSON.stringify(run.output, null, 2));
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

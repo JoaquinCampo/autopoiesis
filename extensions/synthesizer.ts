@@ -61,24 +61,86 @@ ${input.installedPackages.join("\n")}
   return `${tmpl}\n\n${sections}\n\nRespond with JSON only.`;
 }
 
-export async function runSynthesizer(input: SynthesizerInput): Promise<SynthesizerOutput | null> {
+export type SynthError = {
+  kind: "spawn_error" | "timeout" | "non_zero_exit" | "parse_error";
+  exitCode?: number | null;
+  stderr?: string;
+  stdoutSnippet?: string;
+  message?: string;
+};
+
+export type SynthesizerRun = {
+  output: SynthesizerOutput | null;
+  prompt: string;
+  rawStdout: string;
+  rawStderr: string;
+  durationMs: number;
+  error?: SynthError;
+};
+
+export async function runSynthesizer(input: SynthesizerInput): Promise<SynthesizerRun> {
   const body = buildPromptBody(input);
   return new Promise(resolve => {
-    const proc = spawn("pi", [
-      "-p", "--no-extensions",
-      "--thinking", CONFIG.synthesizerThinking,
-      "--no-tools",
-      body,
-    ], { stdio: ["ignore", "pipe", "pipe"] });
+    const start = Date.now();
     let out = "";
+    let err = "";
+    let timedOut = false;
+
+    const finish = (output: SynthesizerOutput | null, error?: SynthError): void => {
+      resolve({
+        output,
+        prompt: body,
+        rawStdout: out,
+        rawStderr: err,
+        durationMs: Date.now() - start,
+        error,
+      });
+    };
+
+    let proc;
+    try {
+      proc = spawn("pi", [
+        "-p", "--no-extensions",
+        "--thinking", CONFIG.synthesizerThinking,
+        "--no-tools",
+        body,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      finish(null, { kind: "spawn_error", message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+
     proc.stdout!.setEncoding("utf8");
     proc.stdout!.on("data", chunk => { out += chunk; });
-    const timer = setTimeout(() => { proc.kill("SIGTERM"); }, CONFIG.synthesizerTimeoutMs);
-    proc.on("close", () => {
+    proc.stderr!.setEncoding("utf8");
+    proc.stderr!.on("data", chunk => { err += chunk; });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      proc.kill("SIGTERM");
+    }, CONFIG.synthesizerTimeoutMs);
+
+    proc.on("close", code => {
       clearTimeout(timer);
-      resolve(parseSynthesizerOutput(out));
+      if (timedOut) {
+        finish(null, { kind: "timeout", exitCode: code, stderr: err.slice(-2000), stdoutSnippet: out.slice(0, 500) });
+        return;
+      }
+      if (code !== 0) {
+        finish(null, { kind: "non_zero_exit", exitCode: code, stderr: err.slice(-2000), stdoutSnippet: out.slice(0, 500) });
+        return;
+      }
+      const parsed = parseSynthesizerOutput(out);
+      if (parsed === null) {
+        finish(null, { kind: "parse_error", stdoutSnippet: out.slice(0, 1000) });
+        return;
+      }
+      finish(parsed);
     });
-    proc.on("error", () => { clearTimeout(timer); resolve(null); });
+    proc.on("error", e => {
+      clearTimeout(timer);
+      finish(null, { kind: "spawn_error", message: e.message });
+    });
   });
 }
 

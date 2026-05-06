@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Pi extension that watches sessions, detects recurring patterns, and proposes new tools and extensions for one-click promotion.",
   "devDependencies": {
+    "@mariozechner/pi-coding-agent": "^0.73.0",
     "@types/bun": "latest",
     "typescript": "^5.5.0"
   },

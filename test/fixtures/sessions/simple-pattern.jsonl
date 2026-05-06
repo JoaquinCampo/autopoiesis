@@ -1,0 +1,12 @@
+{"type":"user_message","content":"Find all .test.ts files in this repo and tell me which ones import from \"./helpers\"."}
+{"type":"tool_call","tool":"find","input":{"path":".","name":"*.test.ts"}}
+{"type":"tool_result","tool":"find","output":"a.test.ts\nb.test.ts\nc.test.ts"}
+{"type":"tool_call","tool":"grep","input":{"pattern":"from \"./helpers\"","files":"a.test.ts b.test.ts c.test.ts"}}
+{"type":"tool_result","tool":"grep","output":"a.test.ts:5\nc.test.ts:3"}
+{"type":"assistant_message","content":"a.test.ts and c.test.ts import from ./helpers."}
+{"type":"user_message","content":"Now do that again for files matching *.spec.ts and import from \"./fixtures\"."}
+{"type":"tool_call","tool":"find","input":{"path":".","name":"*.spec.ts"}}
+{"type":"tool_result","tool":"find","output":"x.spec.ts\ny.spec.ts"}
+{"type":"tool_call","tool":"grep","input":{"pattern":"from \"./fixtures\"","files":"x.spec.ts y.spec.ts"}}
+{"type":"tool_result","tool":"grep","output":"y.spec.ts:7"}
+{"type":"assistant_message","content":"y.spec.ts imports from ./fixtures."}

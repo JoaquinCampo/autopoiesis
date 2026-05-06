@@ -12,3 +12,7 @@ Pre-alpha. In active implementation.
 - `just typecheck`: strict TS check
 - `just smoke`: end-to-end synthesizer smoke test
 - `just pi`: load the extension into a fresh Pi session
+
+## Smoke test
+
+`just smoke` runs the synthesizer against `test/fixtures/sessions/simple-pattern.jsonl` and prints its JSON output. Use this to manually verify the synthesizer prompt is producing useful candidates after edits to `extensions/prompts/synthesizer.md`.

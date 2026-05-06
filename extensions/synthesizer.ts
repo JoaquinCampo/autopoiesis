@@ -81,3 +81,54 @@ export async function runSynthesizer(input: SynthesizerInput): Promise<Synthesiz
     proc.on("error", () => { clearTimeout(timer); resolve(null); });
   });
 }
+
+import { CONFIG as CONF } from "./config.ts";
+
+export type ApplyResult = {
+  updated: Candidate[];
+  graduatedIds: string[];
+  graduations: SynthesizerOutput["graduations"];
+};
+
+export function applySynthesizerOutput(
+  existing: Candidate[],
+  out: SynthesizerOutput,
+): ApplyResult {
+  const byId = new Map<string, Candidate>(existing.map(c => [c.id, c]));
+
+  for (const upd of out.candidates_updated) {
+    const c = byId.get(upd.id);
+    if (!c) continue;
+    if (upd.evidence_added.confidence < CONF.evidenceFloor) continue;
+    c.evidence.push(upd.evidence_added);
+    c.cumulative_confidence = c.evidence.reduce((a, e) => a + e.confidence, 0);
+    c.summary = upd.summary || c.summary;
+  }
+
+  for (const nw of out.candidates_new) {
+    const filtered = nw.evidence.filter(e => e.confidence >= CONF.evidenceFloor);
+    if (filtered.length === 0) continue;
+    byId.set(nw.id, {
+      id: nw.id, kind: nw.kind, summary: nw.summary,
+      evidence: filtered,
+      cumulative_confidence: filtered.reduce((a, e) => a + e.confidence, 0),
+      status: "weak",
+      evidence_hash: nw.id,
+    });
+  }
+
+  const graduatedIds: string[] = [];
+  const synthIds = new Set(out.graduations.map(g => g.candidate_id));
+  for (const c of byId.values()) {
+    if (c.status === "weak" && (synthIds.has(c.id) || c.cumulative_confidence >= CONF.cumulativeThreshold)) {
+      c.status = "graduated";
+      graduatedIds.push(c.id);
+    }
+  }
+
+  return {
+    updated: Array.from(byId.values()),
+    graduatedIds,
+    graduations: out.graduations,
+  };
+}

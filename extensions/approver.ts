@@ -1,7 +1,8 @@
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { listPendingProposals, promoteApproved, archiveRejected } from "./state.ts";
+import { listPendingProposals, promoteApproved, archiveRejected, readManifest } from "./state.ts";
 import { PATHS } from "./config.ts";
 import { isSelfModification } from "./guard.ts";
+import { maybeAutoPromote } from "./auto-promote.ts";
 import type { Proposal } from "./types.ts";
 
 function pendingForCwd(cwd: string): Proposal[] {
@@ -78,6 +79,12 @@ async function runReview(pi: ExtensionAPI, ctx: any): Promise<void> {
       const targetDir = proposal.scope === "global" ? PATHS.globalExtensions() : PATHS.projectExtensions(ctx.cwd);
       promoteApproved(proposal, targetDir, root);
       ctx.ui.notify(`Approved: ${proposal.name}`, "success");
+      const updatedManifest = readManifest(root);
+      const allToolNames = [
+        ...updatedManifest.tools.map(t => t.name),
+        ...updatedManifest.extensions.map(e => e.name),
+      ];
+      await maybeAutoPromote(proposal, allToolNames, ctx.cwd);
     } else if (c === "r") {
       const reason = await ctx.ui.input("Reason for rejection (optional)", "");
       archiveRejected(root, proposal.id, "user", reason ?? "");

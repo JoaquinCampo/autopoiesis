@@ -1,0 +1,16 @@
+{
+  "name": "autopoiesis",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Pi extension that watches sessions, detects recurring patterns, and proposes new tools and extensions for one-click promotion.",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.5.0"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "smoke": "bun run test/smoke.ts"
+  }
+}

@@ -19,13 +19,14 @@ Pre-alpha. In active implementation.
 
 ## Install (development)
 
-Pi loads extensions from `~/.pi/extensions/`. Because the autopoiesis entry imports several co-located helpers (`./observer.ts`, etc.), a plain symlink does not work: Pi (via jiti) resolves relative imports from the symlink path, not the target. Use a one-line wrapper file instead:
+Pi auto-loads user-scope extensions from `~/.pi/agent/extensions/` (note the `agent/`). Because the autopoiesis entry imports several co-located helpers (`./observer.ts`, etc.), a plain symlink does not work: Pi (via jiti) resolves relative imports from the symlink path, not the target. Use a two-line wrapper file instead:
 
 ```bash
-cat > ~/.pi/extensions/autopoiesis.ts <<EOF
+mkdir -p ~/.pi/agent/extensions
+cat > ~/.pi/agent/extensions/autopoiesis.ts <<EOF
 import autopoiesis from "$(pwd)/extensions/autopoiesis.ts";
 export default autopoiesis;
 EOF
 ```
 
-The wrapper is loaded by Pi each session, and edits in this repo take effect immediately.
+The wrapper is loaded by Pi every session regardless of cwd, and edits in this repo take effect immediately.

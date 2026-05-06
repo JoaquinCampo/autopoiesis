@@ -16,3 +16,16 @@ Pre-alpha. In active implementation.
 ## Smoke test
 
 `just smoke` runs the synthesizer against `test/fixtures/sessions/simple-pattern.jsonl` and prints its JSON output. Use this to manually verify the synthesizer prompt is producing useful candidates after edits to `extensions/prompts/synthesizer.md`.
+
+## Install (development)
+
+Pi loads extensions from `~/.pi/extensions/`. Because the autopoiesis entry imports several co-located helpers (`./observer.ts`, etc.), a plain symlink does not work: Pi (via jiti) resolves relative imports from the symlink path, not the target. Use a one-line wrapper file instead:
+
+```bash
+cat > ~/.pi/extensions/autopoiesis.ts <<EOF
+import autopoiesis from "$(pwd)/extensions/autopoiesis.ts";
+export default autopoiesis;
+EOF
+```
+
+The wrapper is loaded by Pi each session, and edits in this repo take effect immediately.

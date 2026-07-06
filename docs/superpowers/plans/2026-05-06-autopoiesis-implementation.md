@@ -2338,7 +2338,7 @@ export default function (pi: ExtensionAPI): void {
 
 - [ ] **Step 2: Verify it loads in Pi without errors**
 
-Run: `pi -e /Users/joaquincamponario/Documents/Personal/autopoiesis/extensions/autopoiesis.ts -p --no-session "say 'autopoiesis loaded' and nothing else"`
+Run: `pi -e <repo>/extensions/autopoiesis.ts -p --no-session "say 'autopoiesis loaded' and nothing else"`
 Expected: STDOUT contains `autopoiesis loaded`.
 
 - [ ] **Step 3: Verify typecheck and unit tests still green**
@@ -2439,7 +2439,7 @@ git commit -m "Add smoke fixture and runner; document usage"
 Run:
 
 ```bash
-ln -sf /Users/joaquincamponario/Documents/Personal/autopoiesis/extensions/autopoiesis.ts /Users/joaquincamponario/.pi/extensions/autopoiesis.ts
+ln -sf <repo>/extensions/autopoiesis.ts ~/.pi/extensions/autopoiesis.ts
 ```
 
 Expected: no error.
@@ -2451,7 +2451,7 @@ Note: a symlink lets you keep iterating in `~/Documents/Personal/autopoiesis/` w
 Run:
 
 ```bash
-pi -e /Users/joaquincamponario/.pi/extensions/autopoiesis.ts -p --no-session "say 'ready' and nothing else"
+pi -e ~/.pi/extensions/autopoiesis.ts -p --no-session "say 'ready' and nothing else"
 ```
 
 Expected: STDOUT contains `ready`.
@@ -2461,7 +2461,7 @@ Expected: STDOUT contains `ready`.
 Run an interactive session:
 
 ```bash
-pi -e /Users/joaquincamponario/.pi/extensions/autopoiesis.ts
+pi -e ~/.pi/extensions/autopoiesis.ts
 ```
 
 Then type `/autopoiesis status` and verify the status output renders. Type `Ctrl+D` to quit.

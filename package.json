@@ -3,7 +3,23 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
-  "description": "Pi extension that watches sessions, detects recurring patterns, and proposes new tools and extensions for one-click promotion.",
+  "description": "Pi extension that watches sessions, detects recurring patterns, and proposes reviewed tools and extensions for one-click promotion.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JoaquinCampo/autopoiesis.git"
+  },
+  "homepage": "https://github.com/JoaquinCampo/autopoiesis#readme",
+  "bugs": {
+    "url": "https://github.com/JoaquinCampo/autopoiesis/issues"
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "agents",
+    "automation",
+    "typescript",
+    "developer-tools"
+  ],
   "devDependencies": {
     "@mariozechner/pi-coding-agent": "^0.73.0",
     "@types/bun": "latest",
